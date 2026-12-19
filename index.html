@@ -189,6 +189,17 @@ header{position:sticky;top:0;z-index:1000;display:flex;align-items:center;justif
 .btn-send:hover{background:var(--wa-dark)}
 .cart-clear{display:block;margin:10px auto 0;background:none;border:0;color:var(--muted);text-decoration:underline;font-size:.88rem;cursor:pointer}
 
+/* New + follow */
+.new-note{margin:0 4px 16px;padding:10px 14px;border-radius:14px;background:#fff;border:1.5px solid var(--rose);display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:600;color:var(--rose-deep)}
+.new-note button{background:var(--rose-deep);color:#fff;border:0;border-radius:20px;padding:3px 16px;cursor:pointer;font-weight:600;flex:0 0 auto}
+.badge.new{background:#d6336c}
+.follow{text-align:center;padding:26px 20px;margin-bottom:10px}
+.follow h2{font-size:1.45rem;color:var(--cocoa);margin-bottom:2px}
+.follow p{color:var(--muted);margin-bottom:14px}
+.follow-links{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
+.follow-links a{display:inline-flex;align-items:center;gap:8px;text-decoration:none;color:var(--cocoa);border:1.5px solid var(--tan);background:#fff;border-radius:30px;padding:8px 20px;font-weight:600;transition:all .2s}
+.follow-links a:hover{background:var(--cocoa);color:#fff}
+
 /* Install */
 .install-bar{position:fixed;bottom:14px;left:90px;right:12px;z-index:1500;background:#fff;border:2px solid var(--rose);border-radius:18px;padding:10px 12px;box-shadow:0 10px 28px rgba(111,86,70,.22);display:none;align-items:center;gap:10px}
 .install-bar.show{display:flex}
@@ -275,10 +286,18 @@ footer p{font-size:.9rem}
       <div class="cats" id="cats" hidden></div>
     </div>
 
+    <div class="new-note" id="new-note" hidden><span id="new-text"></span><button type="button" id="new-btn">شوفيها</button></div>
+
     <div class="demo-note" id="demo-note" hidden>دي قطع تجريبية بتظهر لحد ما تربطي المتجر بالشيت (حطي ID الشيت في أول السكريبت).</div>
 
     <div class="list-head"><h2 id="list-title">كل القطع</h2><span class="count" id="list-count"></span></div>
     <div class="grid" id="grid"><div class="status">ثانية واحدة، بنحمّل القطع...</div></div>
+
+    <section class="follow panel" id="follow" hidden>
+      <h2>تابعنا 🤍</h2>
+      <p>عشان توصلك أحدث الموديلات أول بأول</p>
+      <div class="follow-links" id="follow-links"></div>
+    </section>
 
     <section class="wa-banner">
       <h2>مش لاقي اللي بتدوّر عليه؟</h2>
@@ -352,10 +371,12 @@ footer p{font-size:.9rem}
 <script>
 // ====================== الإعدادات (غيّري من هنا) ======================
 // 1) ID الشيت: الرقم الطويل في رابط Google Sheet (بين /d/ و /edit). سيبيه فاضي = تظهر قطع تجريبية.
-const SHEET_ID = "MdJt9TfD_Thq91BbvzXw1aGQGvqBc";
+const SHEET_ID = "1ZRhJ1jxVWfZOa-MdJt9TfD_Thq91BbvzXw1aGQGvqBc";
 // 2) رقم الواتساب بالصيغة الدولية بدون + (مثال: 201012345678). الطلبات بتوصل عليه.
 const WHATSAPP_NUMBER = "201099176919";
 const STORE_NAME = "Emy Store";
+// 3) حسابات السوشيال ميديا (اختياري): حطي رابط الصفحة بين العلامتين. اللي يفضل فاضي مبيظهرش.
+const SOCIAL = { instagram: "", facebook: "", tiktok: "" };
 const CURRENCY = "جنيه";
 // true = آخر صف تضيفيه في الشيت يظهر أول واحد.
 const NEWEST_FIRST = true;
@@ -420,7 +441,7 @@ function orderMessage(p) {
 // ---------- البيانات ----------
 let PRODUCTS = [];
 const SEL = {};                       // المقاس المختار لكل قطعة
-let curSec = "all", curCat = "", curSort = "new";
+let curSec = "all", curCat = "", curSort = "new", onlyNew = false;
 
 const FALLBACK = [
   { title: "فستان ستان بكسرات", price: "850", discount: "1100", section: "حريمي", category: "فساتين", sizes: "S | M | L | XL", description: "فستان ستان بقصة واسعة ومريحة، يتلبس في أي مناسبة.", _c: "#f9e6e8" },
@@ -483,7 +504,7 @@ function sliderHTML(p, withBadge) {
   let badge = "";
   if (withBadge) {
     const st = statusText(p);
-    badge = (st ? '<span class="badge out">' + esc(st) + '</span>' : (pct(p) ? '<span class="badge">خصم ' + pct(p) + '%</span>' : "")) +
+    badge = (st ? '<span class="badge out">' + esc(st) + '</span>' : (p._new ? '<span class="badge new">جديد ✨</span>' : (pct(p) ? '<span class="badge">خصم ' + pct(p) + '%</span>' : ""))) +
             '<button type="button" class="share-fab" data-share="' + p._i + '" aria-label="مشاركة القطعة"><i class="fas fa-share-nodes"></i></button>';
   }
   return '<div class="slider">' + badge + imgs + nav + '</div>';
@@ -535,18 +556,40 @@ function renderProducts() {
   const inSec = PRODUCTS.filter(p => curSec === "all" || p._sec === curSec);
   renderCats(inSec);
   const words = normalize($("search").value).split(/\s+/).filter(Boolean);
-  let list = inSec.filter(p => (!curCat || p.category === curCat) && words.every(w => normalize(p.title + " " + (p.category || "")).includes(w)));
+  let list = inSec.filter(p => (!onlyNew || p._new) && (!curCat || p.category === curCat) && words.every(w => normalize(p.title + " " + (p.category || "")).includes(w)));
   if (curSort === "low") list = list.slice().sort((a, b) => (num(a.price) ?? 1e9) - (num(b.price) ?? 1e9));
   if (curSort === "high") list = list.slice().sort((a, b) => (num(b.price) ?? -1) - (num(a.price) ?? -1));
-  $("list-title").textContent = curSec === "all" ? "كل القطع" : secLabel(curSec);
+  $("list-title").textContent = onlyNew ? "وصل جديد ✨" : (curSec === "all" ? "كل القطع" : secLabel(curSec));
   $("list-count").textContent = list.length + " قطعة";
   $("grid").innerHTML = list.length ? list.map(cardHTML).join("") : '<div class="status">مفيش قطع مطابقة للي بتدوّر عليه 🔍</div>';
 }
 
+const SEEN_KEY = "emy_seen_v1", NEW_DAYS = 3;
+function trackNew() {
+  let seen = null; try { seen = JSON.parse(localStorage.getItem(SEEN_KEY) || "null"); } catch (e) {}
+  const first = !seen, now = Date.now(); seen = seen || {};
+  PRODUCTS.forEach(p => {
+    if (!(p.title in seen)) seen[p.title] = first ? 0 : now;
+    p._new = seen[p.title] > 0 && now - seen[p.title] < NEW_DAYS * 864e5;
+  });
+  try { localStorage.setItem(SEEN_KEY, JSON.stringify(seen)); } catch (e) {}
+  // نسخة للـ service worker عشان يقارن بيها في الخلفية
+  if (window.caches) caches.open("emy-meta").then(c => c.put("seen", new Response(JSON.stringify(Object.keys(seen))))).catch(() => {});
+  if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {});
+}
+function updateNewNote() {
+  const n = PRODUCTS.filter(p => p._new).length, box = $("new-note");
+  if (!n) { box.hidden = true; onlyNew = false; return; }
+  box.hidden = false;
+  $("new-text").textContent = onlyNew ? "بتعرضي القطع الجديدة بس" : "✨ وصل جديد: " + n + (n > 10 ? " قطعة" : n > 2 ? " قطع" : " قطعة");
+  $("new-btn").textContent = onlyNew ? "عرض الكل" : "شوفيها";
+}
 function showProducts(list, demo) {
   prepare(list);
+  if (!demo) trackNew();
   $("demo-note").hidden = !demo;
   renderNav();
+  updateNewNote();
   renderProducts();
   openFromHash();
 }
@@ -706,8 +749,9 @@ document.addEventListener("click", e => {
   }
   if ((el = t.closest("[data-open]"))) { openModal(+el.dataset.open); return; }
   if (t.id === "modal" || t.closest("#modal-close")) { closeModal(); return; }
-  if ((el = t.closest("[data-sec]"))) { curSec = el.dataset.sec; curCat = ""; renderNav(); renderProducts(); return; }
+  if ((el = t.closest("[data-sec]"))) { curSec = el.dataset.sec; curCat = ""; onlyNew = false; updateNewNote(); renderNav(); renderProducts(); return; }
   if ((el = t.closest("[data-cat]"))) { curCat = el.dataset.cat; renderProducts(); return; }
+  if (t.closest("#new-btn")) { onlyNew = !onlyNew; curSec = onlyNew ? "all" : curSec; curCat = ""; renderNav(); updateNewNote(); renderProducts(); document.getElementById("products").scrollIntoView({ behavior: "smooth" }); return; }
   if (t.closest("#share-site, #share-site-2")) { shareSite(); }
 });
 $("search").addEventListener("input", renderProducts);
@@ -717,10 +761,22 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") { closeModal
 document.querySelectorAll(".wa-general").forEach(a => a.href = waLink(GENERAL_MESSAGE));
 renderCart();
 loadProducts();
+(function () {
+  const defs = [["instagram", "fa-instagram", "إنستجرام"], ["facebook", "fa-facebook", "فيسبوك"], ["tiktok", "fa-tiktok", "تيك توك"]];
+  const html = defs.filter(d => SOCIAL[d[0]]).map(d => '<a href="' + esc(SOCIAL[d[0]]) + '" target="_blank" rel="noopener"><i class="fab ' + d[1] + '"></i> ' + d[2] + '</a>').join("");
+  if (html) { $("follow-links").innerHTML = html; $("follow").hidden = false; }
+})();
 
 // ---------- إضافة المتجر للشاشة الرئيسية ----------
 (function () {
-  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http"))
+    navigator.serviceWorker.register("sw.js" + (SHEET_ID ? "?sheet=" + encodeURIComponent(SHEET_ID) : "")).then(async reg => {
+      try {
+        if (!SHEET_ID || !reg.periodicSync) return;
+        const st = await navigator.permissions.query({ name: "periodic-background-sync" });
+        if (st.state === "granted") await reg.periodicSync.register("check-new", { minInterval: 12 * 3600 * 1000 });
+      } catch (e) {}
+    }).catch(() => {});
   const KEY = "emy_install_hidden_until";
   const bar = $("install-bar"), modal = $("guide-modal"), ibtn = $("guide-install-btn");
   const standalone = (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
